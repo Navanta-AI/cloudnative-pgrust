@@ -180,7 +180,8 @@ var _ = Describe("areAllParamsUpdated", func() {
 var _ = Describe("updateResultForDecrease", func() {
 	// decreasedSettingsQuery matches the SQL used by GetDecreasedSensibleSettings
 	decreasedSettingsQuery := regexp.QuoteMeta(
-		`SELECT pending_settings.name, CAST(coalesce(new_setting,default_setting) AS INTEGER) as new_setting`)
+		`SELECT pending_settings.name,
+	CAST(coalesce(file_settings.new_setting, pending_settings.default_setting) AS INTEGER) as new_setting`)
 
 	Context("when there are no decreased standby-sensitive settings", func() {
 		It("should not modify the result", func() {

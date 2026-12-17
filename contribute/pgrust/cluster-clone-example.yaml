@@ -1,0 +1,31 @@
+# Clones a running pgrust Cluster with pg_basebackup (no object store needed).
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: pgrust-clone
+  namespace: pgrust-cnpg
+spec:
+  instances: 1
+  imageName: pgrust-cnpg:18.6
+  imagePullPolicy: IfNotPresent
+  storage:
+    size: 1Gi
+  bootstrap:
+    pg_basebackup:
+      source: pgrust-single
+  externalClusters:
+    - name: pgrust-single
+      connectionParameters:
+        host: pgrust-single-rw
+        user: streaming_replica
+        sslmode: verify-full
+        dbname: postgres
+      sslKey:
+        name: pgrust-single-replication
+        key: tls.key
+      sslCert:
+        name: pgrust-single-replication
+        key: tls.crt
+      sslRootCert:
+        name: pgrust-single-ca
+        key: ca.crt

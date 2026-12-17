@@ -186,9 +186,17 @@ func areAllParamsUpdated(decreasedValues map[string]int, pgControldataParams map
 func (instance *Instance) GetDecreasedSensibleSettings(superUserDB *sql.DB) (map[string]int, error) {
 	// We check whether all parameters with a pending restart from pg_settings
 	// have a decreased value reported as not applied from pg_file_settings.
+	//
+	// The latest row per parameter in pg_file_settings is selected with
+	// DISTINCT ON rather than a rank() window function wrapped in a derived
+	// table: the two are equivalent for PostgreSQL, but the latter is not
+	// accepted by the planner of PostgreSQL-compatible engines such as pgrust,
+	// which would make every instance status probe fail while a restart is
+	// pending.
 	rows, err := superUserDB.Query(
 		`
-SELECT pending_settings.name, CAST(coalesce(new_setting,default_setting) AS INTEGER) as new_setting
+SELECT pending_settings.name,
+	CAST(coalesce(file_settings.new_setting, pending_settings.default_setting) AS INTEGER) as new_setting
 FROM
    (
 	  SELECT name,
@@ -199,17 +207,11 @@ FROM
    ) pending_settings
 LEFT OUTER JOIN
 	(
-		SELECT * FROM
-		(
-			SELECT name,
-				setting as new_setting,
-				rank() OVER (PARTITION BY name ORDER BY seqno DESC) as rank,
-				applied
-			FROM pg_catalog.pg_file_settings
-		) c
-	    WHERE rank = 1 AND not applied
+		SELECT DISTINCT ON (name) name, setting as new_setting, applied
+		FROM pg_catalog.pg_file_settings
+		ORDER BY name, seqno DESC
 	) file_settings
-ON pending_settings.name = file_settings.name
+ON pending_settings.name = file_settings.name AND NOT file_settings.applied
 WHERE pending_settings.name IN (
 	'max_connections',
 	'max_prepared_transactions',
@@ -217,7 +219,8 @@ WHERE pending_settings.name IN (
 	'max_worker_processes',
 	'max_locks_per_transaction'
 		  )
-	AND CAST(coalesce(new_setting,default_setting) AS INTEGER) < CAST(current_setting AS INTEGER)
+	AND CAST(coalesce(file_settings.new_setting, pending_settings.default_setting) AS INTEGER)
+		< CAST(pending_settings.current_setting AS INTEGER)
 					`)
 	if err != nil {
 		return nil, err

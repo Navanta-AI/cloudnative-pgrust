@@ -1,0 +1,11 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: pgrust-single
+  namespace: pgrust-cnpg
+spec:
+  instances: 1
+  imageName: pgrust-cnpg:18.6
+  imagePullPolicy: IfNotPresent
+  storage:
+    size: 1Gi
